@@ -36,6 +36,19 @@ class BigQueryEngineAdapter:
     MAX_TABLE_COMMENT_LENGTH = 1024
     MAX_COLUMN_COMMENT_LENGTH = 1024
 
+    def _escape_description(self, description: str) -> str:
+        """
+        Escape backslashes in description for SQL string literals.
+        
+        BigQuery's SQL parser requires backslashes in string literals to be escaped.
+        For example, a single backslash must be represented as \\ in the SQL.
+        
+        NOTE: This is only used for SQL-based comment methods.
+        The API-based method _create_column_comments does NOT use this
+        because the API doesn't require escaping.
+        """
+        return description.replace("\\", "\\\\")
+
     def _truncate_table_comment(self, comment: str) -> str:
         """Truncate table comment to max allowed length."""
         length = self.MAX_TABLE_COMMENT_LENGTH
@@ -100,10 +113,15 @@ class BigQueryEngineAdapter:
         
         But BigQuery needs:
             OPTIONS ("description"='path\\to\\file')
+        
+        FIX: Escape backslashes before embedding in SQL string literal.
         """
+        truncated = trunc_method(description)
+        # Escape backslashes for the SQL string literal
+        escaped = self._escape_description(truncated)
         return exp.Property(
             this=exp.to_identifier("description", quoted=True),
-            value=exp.Literal.string(trunc_method(description)),
+            value=exp.Literal.string(escaped),
         )
 
     def _build_table_properties_exp(
@@ -197,10 +215,15 @@ class BigQueryEngineAdapter:
         
         ISSUE: If table_comment contains a backslash, BigQuery SQL parser fails.
         The single quotes in the SQL string literal need escaped backslashes.
+        
+        FIX: Escape backslashes before embedding in the SQL string.
         """
         table_sql = table.sql(dialect=self.DIALECT, identify=True)
+        truncated = self._truncate_table_comment(table_comment)
+        # Escape backslashes for the SQL string literal
+        escaped = self._escape_description(truncated)
 
-        return f"ALTER {table_kind} {table_sql} SET OPTIONS(description = '{self._truncate_table_comment(table_comment)}')"
+        return f"ALTER {table_kind} {table_sql} SET OPTIONS(description = '{escaped}')"
 
     def _build_create_comment_column_exp(
         self, table: exp.Table, column_name: str, column_comment: str, table_kind: str = "TABLE"
@@ -212,11 +235,16 @@ class BigQueryEngineAdapter:
             ALTER TABLE `t` ALTER COLUMN `c` SET OPTIONS(description = 'comment')
         
         ISSUE: If column_comment contains a backslash, BigQuery SQL parser fails.
+        
+        FIX: Escape backslashes before embedding in the SQL string.
         """
         table_sql = table.sql(dialect=self.DIALECT, identify=True)
         column_sql = exp.column(column_name).sql(dialect=self.DIALECT, identify=True)
+        truncated = self._truncate_column_comment(column_comment)
+        # Escape backslashes for the SQL string literal
+        escaped = self._escape_description(truncated)
 
-        return f"ALTER {table_kind} {table_sql} ALTER COLUMN {column_sql} SET OPTIONS(description = '{self._truncate_column_comment(column_comment)}')"
+        return f"ALTER {table_kind} {table_sql} ALTER COLUMN {column_sql} SET OPTIONS(description = '{escaped}')"
 
     # Placeholder methods for class to be complete
     def _get_table(self, table_name: TableName) -> t.Any:
