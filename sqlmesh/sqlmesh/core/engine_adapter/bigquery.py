@@ -20,6 +20,8 @@ import typing as t
 
 from sqlglot import exp
 
+from sqlmesh.utils import double_escape
+
 if t.TYPE_CHECKING:
     from sqlmesh.core._typing import TableName
 
@@ -101,9 +103,12 @@ class BigQueryEngineAdapter:
         But BigQuery needs:
             OPTIONS ("description"='path\\to\\file')
         """
+        # Escape backslashes for BigQuery SQL string literal output,
+        # but do NOT modify the original value used for API paths.
+        escaped = double_escape(trunc_method(description))
         return exp.Property(
             this=exp.to_identifier("description", quoted=True),
-            value=exp.Literal.string(trunc_method(description)),
+            value=exp.Literal.string(escaped),
         )
 
     def _build_table_properties_exp(
@@ -200,7 +205,9 @@ class BigQueryEngineAdapter:
         """
         table_sql = table.sql(dialect=self.DIALECT, identify=True)
 
-        return f"ALTER {table_kind} {table_sql} SET OPTIONS(description = '{self._truncate_table_comment(table_comment)}')"
+        # Ensure backslashes are escaped in the SQL literal for BigQuery
+        escaped = double_escape(self._truncate_table_comment(table_comment))
+        return f"ALTER {table_kind} {table_sql} SET OPTIONS(description = '{escaped}')"
 
     def _build_create_comment_column_exp(
         self, table: exp.Table, column_name: str, column_comment: str, table_kind: str = "TABLE"
@@ -216,7 +223,9 @@ class BigQueryEngineAdapter:
         table_sql = table.sql(dialect=self.DIALECT, identify=True)
         column_sql = exp.column(column_name).sql(dialect=self.DIALECT, identify=True)
 
-        return f"ALTER {table_kind} {table_sql} ALTER COLUMN {column_sql} SET OPTIONS(description = '{self._truncate_column_comment(column_comment)}')"
+        # Ensure backslashes are escaped in the SQL literal for BigQuery
+        escaped = double_escape(self._truncate_column_comment(column_comment))
+        return f"ALTER {table_kind} {table_sql} ALTER COLUMN {column_sql} SET OPTIONS(description = '{escaped}')"
 
     # Placeholder methods for class to be complete
     def _get_table(self, table_name: TableName) -> t.Any:

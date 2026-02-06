@@ -1,0 +1,32 @@
+*** Begin Patch
+*** Update File: sqlmesh/sqlmesh/core/engine_adapter/bigquery.py
+@@
+-from sqlglot import exp
+-
+-from sqlmesh.utils import double_escape
++from sqlglot import exp
++
++from sqlmesh.utils import double_escape
+@@
+-        return exp.Property(
+-            this=exp.to_identifier("description", quoted=True),
+-            value=exp.Literal.string(trunc_method(description)),
+-        )
++        # Escape backslashes for BigQuery SQL string literal output,
++        # but do NOT modify the original value used for API paths.
++        escaped = double_escape(trunc_method(description))
++        return exp.Property(
++            this=exp.to_identifier("description", quoted=True),
++            value=exp.Literal.string(escaped),
++        )
+@@
+-        return f"ALTER {table_kind} {table_sql} SET OPTIONS(description = '{self._truncate_table_comment(table_comment)}')"
++        # Ensure backslashes are escaped in the SQL literal for BigQuery
++        escaped = double_escape(self._truncate_table_comment(table_comment))
++        return f"ALTER {table_kind} {table_sql} SET OPTIONS(description = '{escaped}')"
+@@
+-        return f"ALTER {table_kind} {table_sql} ALTER COLUMN {column_sql} SET OPTIONS(description = '{self._truncate_column_comment(column_comment)}')"
++        # Ensure backslashes are escaped in the SQL literal for BigQuery
++        escaped = double_escape(self._truncate_column_comment(column_comment))
++        return f"ALTER {table_kind} {table_sql} ALTER COLUMN {column_sql} SET OPTIONS(description = '{escaped}')"
+*** End Patch
