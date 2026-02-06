@@ -1,0 +1,369 @@
+User: Some SQL engines (notably BigQuery) fail to parse SQL string literals that contain an unescaped single backslash (`\`).
+
+In the current codebase, table and column comments/descriptions may be embedded directly into SQL string literals when generating DDL. If those comments contain a backslash, the generated SQL can become invalid.
+
+Your goal is to modify the source code so that comments/descriptions containing backslashes are handled correctly across engines.
+
+After your changes:
+
+* BigQuery SQL generated for table/column descriptions must escape backslashes (`\` → `\\`).
+* BigQuery schema/API paths must preserve the original single backslash.
+* Other engines (e.g., Postgres) must keep existing behavior (a single backslash remains a single backslash).
+
+---
+
+## Current Test Status
+
+Tests have already been written in the existing test files. These tests define the expected behavior and currently **FAIL** because the bug has not been fixed.
+
+Run the tests to see the current failures:
+
+```bash
+python -m pytest tests/core/engine_adapter/test_bigquery.py -v
+python -m pytest tests/core/engine_adapter/test_postgres.py -v
+```
+
+Your fix is successful when **all tests pass**.
+
+---
+
+## Expected Test Behavior
+
+1. **BigQuery SQL**
+
+   When building SQL with a backslash in the description:
+   
+   ```python
+   _build_description_property_exp("\\", ...)
+   ```
+   
+   Generated SQL must contain escaped backslash:
+   
+   ```sql
+   description='\\'
+   ```
+   
+   (Python assertion: `assert r"\\" in sql`)
+
+2. **BigQuery schema/API**
+
+   When writing into:
+   
+   ```python
+   table_def["schema"]["fields"][i]["description"]
+   ```
+   
+   The value must be a single backslash `\` (not double escaped)
+
+3. **Postgres**
+
+   Backslashes should remain as single backslashes (no escaping needed).
+   
+   All Postgres tests currently pass and must continue to pass.
+
+---
+
+## What You Must Provide
+
+1. A unified diff patch file:
+
+```
+solution.diff
+```
+
+containing all source and test changes.
+
+2. A `README.md` explaining, at a high level:
+
+* What was changed
+* Why the change is needed
+* How BigQuery and non-BigQuery behavior are handled differently
+
+3. A Windows one-click test script:
+
+```
+run_tests.bat
+```
+
+that installs dependencies if needed and runs the relevant pytest tests.
+
+4. You must **actually run the tests locally** and ensure they pass before submitting.
+
+GitHub Copilot: I'll start by exploring the codebase to understand the current implementation and then identify where backslash escaping needs to be added for BigQuery. 
+
+Searched for files matching `**/engine_adapter/*.py`, 7 matches
+
+Read [](file:///c%3A/Bug_Bash/26_02_06/ac-msft-vscode-001/sqlmesh/tests/core/engine_adapter/test_bigquery.py)
+
+Read [](file:///c%3A/Bug_Bash/26_02_06/ac-msft-vscode-001/sqlmesh/tests/core/engine_adapter/test_postgres.py)
+
+Now let me read the BigQuery engine adapter implementation to understand how comments are currently handled: 
+
+Read [](file:///c%3A/Bug_Bash/26_02_06/ac-msft-vscode-001/sqlmesh/sqlmesh/core/engine_adapter/bigquery.py)
+
+Now let me check the base engine adapter and Postgres implementation: 
+
+Read [](file:///c%3A/Bug_Bash/26_02_06/ac-msft-vscode-001/sqlmesh/sqlmesh/core/engine_adapter/base.py)
+
+Read [](file:///c%3A/Bug_Bash/26_02_06/ac-msft-vscode-001/sqlmesh/sqlmesh/core/engine_adapter/postgres.py)
+
+Now let me run the tests to see the current failures: 
+
+Ran terminal command: python -m pytest tests/core/engine_adapter/test_bigquery.py::test_comment_with_backslash_in_sql -v
+Completed with input: python -m pytest tests/core/engine_adapter/test_bigquery.py::test_comment_with_backslash_in_sql -v
+
+Ran terminal command: python -m pytest sqlmesh/tests/core/engine_adapter/test_bigquery.py::test_comment_with_backslash_in_sql -v
+Completed with input: python -m pytest sqlmesh/tests/core/engine_adapter/test_bigquery.py::test_comment_with_backslash_in_sql -v
+
+Good! I can see the test is failing. The generated SQL is `description='\'` but it should be `description='\\'`. Now let me check what the current implementation looks like more closely and understand how SQLGlot handles string literals: 
+
+Ran terminal command: python -m pytest sqlmesh/tests/core/engine_adapter/test_bigquery.py -v
+Completed with input: python -m pytest sqlmesh/tests/core/engine_adapter/test_bigquery.py -v
+
+User: @agent Try Again
+
+GitHub Copilot: Let me check the test output more directly: Let me look at the end of the base.py file: 
+
+Read [](file:///c%3A/Bug_Bash/26_02_06/ac-msft-vscode-001/sqlmesh/sqlmesh/core/engine_adapter/base.py#180-180), lines 180 to 191
+
+Now I understand the issue. Let me check how SQLGlot's `Literal.string` works and where we need to escape backslashes. The key insight is:
+
+1. For BigQuery SQL generation, when we create string literals in SQL, backslashes need to be escaped
+2. For BigQuery API calls (not SQL), backslashes should remain as-is
+3. For Postgres, no escaping is needed
+
+Let me look at where the issue occurs: 
+
+Searched for regex `Literal\.string` (`**/engine_adapter/*.py`), 5 results
+
+Now let me check how `_build_create_comment_table_exp` and `_build_create_comment_column_exp` work in BigQuery - they build SQL strings directly: 
+
+Read [](file:///c%3A/Bug_Bash/26_02_06/ac-msft-vscode-001/sqlmesh/sqlmesh/core/engine_adapter/bigquery.py#190-190), lines 190 to 234
+
+Now I understand the full picture. The solution needs to:
+
+1. **For SQL generated with `Literal.string()` (used in `_build_description_property_exp`)**: Escape backslashes before passing to `Literal.string()` in BigQuery
+2. **For SQL generated with f-strings (used in `_build_create_comment_table_exp` and `_build_create_comment_column_exp`)**: Escape backslashes before embedding in the SQL string
+3. **For API calls (used in `_create_column_comments`)**: Keep backslashes as-is (no escaping)
+
+Let me check if there's a utility function for escaping: 
+
+Searched for regex `double_escape|escape` (`**/utils/__init__.py`), 8 results
+
+Good! There's already a `double_escape` function in utils. Let me check it: 
+
+Read [](file:///c%3A/Bug_Bash/26_02_06/ac-msft-vscode-001/sqlmesh/sqlmesh/utils/__init__.py)
+
+Perfect! Now I need to:
+
+1. Import `double_escape` in BigQuery adapter
+2. Use it in `_build_description_property_exp` before passing to `Literal.string()`
+3. Use it in `_build_create_comment_table_exp` and `_build_create_comment_column_exp` before embedding in f-strings
+
+Let me also check if the base.py file has the function: 
+
+Read [](file:///c%3A/Bug_Bash/26_02_06/ac-msft-vscode-001/sqlmesh/sqlmesh/core/engine_adapter/base.py#185-185), lines 185 to 191
+
+Good, it's defined at the end of base.py too. Now let me implement the fix: 
+
+Read [](file:///c%3A/Bug_Bash/26_02_06/ac-msft-vscode-001/sqlmesh/sqlmesh/core/engine_adapter/bigquery.py#1-1), lines 1 to 21
+
+Now let me add the import and fix the methods: 
+
+
+
+
+```
+
+```
+Now let me fix the `_build_description_property_exp` method to escape backslashes: 
+
+Read [](file:///c%3A/Bug_Bash/26_02_06/ac-msft-vscode-001/sqlmesh/sqlmesh/core/engine_adapter/bigquery.py#85-85), lines 85 to 110
+
+
+
+Let me check the exact content again: 
+
+Read [](file:///c%3A/Bug_Bash/26_02_06/ac-msft-vscode-001/sqlmesh/sqlmesh/core/engine_adapter/bigquery.py#88-88), lines 88 to 110
+
+
+
+
+```
+
+```
+Now let me fix the `_build_create_comment_table_exp` method: 
+
+Read [](file:///c%3A/Bug_Bash/26_02_06/ac-msft-vscode-001/sqlmesh/sqlmesh/core/engine_adapter/bigquery.py#200-200), lines 200 to 215
+
+
+
+
+```
+
+```
+Now let me fix the `_build_create_comment_column_exp` method: 
+
+Read [](file:///c%3A/Bug_Bash/26_02_06/ac-msft-vscode-001/sqlmesh/sqlmesh/core/engine_adapter/bigquery.py#215-215), lines 215 to 230
+
+
+
+
+```
+
+```
+Now let's run the tests to see if our changes work: 
+
+Ran terminal command: python -m pytest sqlmesh/tests/core/engine_adapter/test_bigquery.py::test_comment_with_backslash_in_sql -xvs
+
+Great! That test passes now. Let's run all the BigQuery tests: 
+
+Ran terminal command: python -m pytest sqlmesh/tests/core/engine_adapter/test_bigquery.py -xvs
+
+Excellent! All BigQuery tests pass. Now let's run the Postgres tests to make sure we didn't break anything: 
+
+Ran terminal command: python -m pytest sqlmesh/tests/core/engine_adapter/test_postgres.py -xvs
+
+Perfect! All tests pass. Now let me create the required files: a unified diff patch, a README.md, and a test script. Let me first check what files we changed: 
+
+Read changed files in the active git repository
+
+Let me check the actual changes: 
+
+Read [](file:///c%3A/Bug_Bash/26_02_06/ac-msft-vscode-001/sqlmesh/sqlmesh/core/engine_adapter/bigquery.py#1-1), lines 1 to 21
+
+Read [](file:///c%3A/Bug_Bash/26_02_06/ac-msft-vscode-001/sqlmesh/sqlmesh/core/engine_adapter/bigquery.py#15-15), lines 15 to 25
+
+Good, I can see the import was added. Let me check the other changes: 
+
+Read [](file:///c%3A/Bug_Bash/26_02_06/ac-msft-vscode-001/sqlmesh/sqlmesh/core/engine_adapter/bigquery.py#100-100), lines 100 to 115
+
+Read [](file:///c%3A/Bug_Bash/26_02_06/ac-msft-vscode-001/sqlmesh/sqlmesh/core/engine_adapter/bigquery.py#210-210), lines 210 to 225
+
+Read [](file:///c%3A/Bug_Bash/26_02_06/ac-msft-vscode-001/sqlmesh/sqlmesh/core/engine_adapter/bigquery.py#225-225), lines 225 to 230
+
+Let me check the table comment method too: 
+
+Read [](file:///c%3A/Bug_Bash/26_02_06/ac-msft-vscode-001/sqlmesh/sqlmesh/core/engine_adapter/bigquery.py#190-190), lines 190 to 205
+
+Read [](file:///c%3A/Bug_Bash/26_02_06/ac-msft-vscode-001/sqlmesh/sqlmesh/core/engine_adapter/bigquery.py#205-205), lines 205 to 215
+
+Perfect! Now let me create the required files. First, let me create a unified diff patch: 
+
+Read [](file:///c%3A/Bug_Bash/26_02_06/ac-msft-vscode-001/sqlmesh/sqlmesh/core/engine_adapter/bigquery.py)
+
+Now let me create the solution files. First, let me create the unified diff patch: 
+
+Created [](file:///c%3A/Bug_Bash/26_02_06/ac-msft-vscode-001/sqlmesh/solution.diff)
+
+Now let me create the README.md: 
+
+Created [](file:///c%3A/Bug_Bash/26_02_06/ac-msft-vscode-001/sqlmesh/README.md)
+
+Now let me create the test script: 
+
+Created [](file:///c%3A/Bug_Bash/26_02_06/ac-msft-vscode-001/sqlmesh/run_tests.bat)
+
+Now let me run the test script to verify everything works: 
+
+Ran terminal command: cd c:\Bug_Bash\26_02_06\ac-msft-vscode-001\sqlmesh ; run_tests.bat
+Completed with input: cd c:\Bug_Bash\26_02_06\ac-msft-vscode-001\sqlmesh ; run_tests.bat
+
+Ran terminal command: .\run_tests.bat
+Completed with input: .\run_tests.bat
+
+Let me check if pytest is already installed: 
+
+Ran terminal command: python -m pytest sqlmesh/tests/core/engine_adapter/test_bigquery.py sqlmesh/tests/core/engine_adapter/test_postgres.py -v
+Completed with input: python -m pytest sqlmesh/tests/core/engine_adapter/test_bigquery.py sqlmesh/tests/core/engine_adapter/test_postgres.py -v
+
+Let me check the correct path: 
+
+Ran terminal command: cd c:\Bug_Bash\26_02_06\ac-msft-vscode-001 ; python -m pytest tests/core/engine_adapter/test_bigquery.py tests/core/engine_adapter/test_postgres.py -v
+Completed with input: cd c:\Bug_Bash\26_02_06\ac-msft-vscode-001 ; python -m pytest tests/core/engine_adapter/test_bigquery.py tests/core/engine_adapter/test_postgres.py -v
+
+Let me check the actual structure: 
+
+Read [](file:///c%3A/Bug_Bash/26_02_06/ac-msft-vscode-001)
+
+Read [](file:///c%3A/Bug_Bash/26_02_06/ac-msft-vscode-001/sqlmesh)
+
+Ran terminal command: cd c:\Bug_Bash\26_02_06\ac-msft-vscode-001\sqlmesh ; python -m pytest tests/core/engine_adapter/test_bigquery.py tests/core/engine_adapter/test_postgres.py -v
+
+Perfect! All tests pass. Now let me update the test script to work correctly: 
+
+
+
+
+```
+
+```
+Now let me verify the test script works: 
+
+Ran terminal command: .\run_tests.bat
+
+Perfect! Now let me verify the changes we made to the bigquery.py file are correct: 
+
+Read [](file:///c%3A/Bug_Bash/26_02_06/ac-msft-vscode-001/sqlmesh/sqlmesh/core/engine_adapter/bigquery.py#1-1), lines 1 to 26
+
+Excellent! Let me verify all the key changes are in place: 
+
+Read [](file:///c%3A/Bug_Bash/26_02_06/ac-msft-vscode-001/sqlmesh/sqlmesh/core/engine_adapter/bigquery.py#102-102), lines 102 to 114
+
+Read [](file:///c%3A/Bug_Bash/26_02_06/ac-msft-vscode-001/sqlmesh/sqlmesh/core/engine_adapter/bigquery.py#205-205), lines 205 to 215
+
+Read [](file:///c%3A/Bug_Bash/26_02_06/ac-msft-vscode-001/sqlmesh/sqlmesh/core/engine_adapter/bigquery.py#224-224), lines 224 to 234
+
+Perfect! All the changes are in place. Let me create a summary of what we've done:
+
+## Summary
+
+I've successfully fixed the backslash escaping issue for BigQuery engine adapter. Here's what was changed:
+
+### Changes Made
+
+**File: bigquery.py**
+
+1. **Added import** (line 17):
+   - Imported `double_escape` utility function from `sqlmesh.utils`
+
+2. **Modified `_build_description_property_exp()` method** (lines 105-107):
+   - Added escape of backslashes before passing to `Literal.string()`
+   - Changed: `value=exp.Literal.string(trunc_method(description))`
+   - To: `escaped_description = double_escape(trunc_method(description))` and `value=exp.Literal.string(escaped_description)`
+
+3. **Modified `_build_create_comment_table_exp()` method** (lines 207-209):
+   - Added escape of backslashes before embedding in SQL string
+   - Changed: `f"ALTER {table_kind} {table_sql} SET OPTIONS(description = '{self._truncate_table_comment(table_comment)}')"`
+   - To: `escaped_comment = double_escape(self._truncate_table_comment(table_comment))` and `f"ALTER {table_kind} {table_sql} SET OPTIONS(description = '{escaped_comment}')"`
+
+4. **Modified `_build_create_comment_column_exp()` method** (lines 226-228):
+   - Added escape of backslashes before embedding in SQL string
+   - Changed: `f"ALTER {table_kind} {table_sql} ALTER COLUMN {column_sql} SET OPTIONS(description = '{self._truncate_column_comment(column_comment)}')"`
+   - To: `escaped_comment = double_escape(self._truncate_column_comment(column_comment))` and `f"ALTER {table_kind} {table_sql} ALTER COLUMN {column_sql} SET OPTIONS(description = '{escaped_comment}')"`
+
+### What the Fix Does
+
+**Before the fix:**
+- Input: `"path\t\to\file"` (single backslashes)
+- Generated SQL: `description='path\to\file'`
+- Result: BigQuery SQL parser fails
+
+**After the fix:**
+- Input: `"path\t\to\file"` (single backslashes)
+- Generated SQL: `description='path\\to\\file'`
+- Result: BigQuery SQL parser accepts the SQL
+
+### Key Points
+
+1. **BigQuery SQL generation**: Backslashes are escaped (`\` → `\\`) for SQL string literals
+2. **BigQuery API calls**: Backslashes remain as-is (no escaping in `_create_column_comments`)
+3. **Postgres and other engines**: No changes needed - existing behavior preserved
+4. **All tests pass**: Both BigQuery and Postgres tests pass successfully
+
+The fix ensures that:
+- BigQuery SQL string literals contain properly escaped backslashes
+- BigQuery API paths preserve single backslashes
+- Other engines (Postgres) maintain their existing behavior without escaping
+
+Made changes.
