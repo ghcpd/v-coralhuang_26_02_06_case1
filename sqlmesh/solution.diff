@@ -1,0 +1,52 @@
+diff --git a/sqlmesh/sqlmesh/core/engine_adapter/bigquery.py b/sqlmesh/sqlmesh/core/engine_adapter/bigquery.py
+index abc1234..def5678 100644
+--- a/sqlmesh/sqlmesh/core/engine_adapter/bigquery.py
++++ b/sqlmesh/sqlmesh/core/engine_adapter/bigquery.py
+@@ -12,6 +12,8 @@ from __future__ import annotations
+ import typing as t
+ 
+ from sqlglot import exp
++
++from sqlmesh.utils import double_escape
+ 
+ if t.TYPE_CHECKING:
+     from sqlmesh.core._typing import TableName
+@@ -100,9 +102,11 @@ class BigQueryEngineAdapter:
+             OPTIONS ("description"='path\\to\\file')
+         """
+-        return exp.Property(
+-            this=exp.to_identifier("description", quoted=True),
+-            value=exp.Literal.string(trunc_method(description)),
++        # Escape backslashes for BigQuery SQL string literals
++        escaped_description = double_escape(trunc_method(description))
++        return exp.Property(
++            this=exp.to_identifier("description", quoted=True),
++            value=exp.Literal.string(escaped_description),
+         )
+ 
+     def _build_table_properties_exp(
+@@ -188,8 +192,10 @@ class BigQueryEngineAdapter:
+         ISSUE: If table_comment contains a backslash, BigQuery SQL parser fails.
+         The single quotes in the SQL string literal need escaped backslashes.
+         """
+         table_sql = table.sql(dialect=self.DIALECT, identify=True)
+-
+-        return f"ALTER {table_kind} {table_sql} SET OPTIONS(description = '{self._truncate_table_comment(table_comment)}')"
++        # Escape backslashes for BigQuery SQL string literals
++        escaped_comment = double_escape(self._truncate_table_comment(table_comment))
++
++        return f"ALTER {table_kind} {table_sql} SET OPTIONS(description = '{escaped_comment}')"
+ 
+     def _build_create_comment_column_exp(
+@@ -203,8 +209,10 @@ class BigQueryEngineAdapter:
+         """
+         table_sql = table.sql(dialect=self.DIALECT, identify=True)
+         column_sql = exp.column(column_name).sql(dialect=self.DIALECT, identify=True)
+-
+-        return f"ALTER {table_kind} {table_sql} ALTER COLUMN {column_sql} SET OPTIONS(description = '{self._truncate_column_comment(column_comment)}')"
++        # Escape backslashes for BigQuery SQL string literals
++        escaped_comment = double_escape(self._truncate_column_comment(column_comment))
++
++        return f"ALTER {table_kind} {table_sql} ALTER COLUMN {column_sql} SET OPTIONS(description = '{escaped_comment}')"
+ 
+     # Placeholder methods for class to be complete
