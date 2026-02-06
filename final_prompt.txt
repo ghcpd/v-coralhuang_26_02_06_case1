@@ -1,0 +1,90 @@
+Some SQL engines (notably BigQuery) fail to parse SQL string literals that contain an unescaped single backslash (`\`).
+
+In the current codebase, table and column comments/descriptions may be embedded directly into SQL string literals when generating DDL. If those comments contain a backslash, the generated SQL can become invalid.
+
+Your goal is to modify the source code so that comments/descriptions containing backslashes are handled correctly across engines.
+
+After your changes:
+
+* BigQuery SQL generated for table/column descriptions must escape backslashes (`\` → `\\`).
+* BigQuery schema/API paths must preserve the original single backslash.
+* Other engines (e.g., Postgres) must keep existing behavior (a single backslash remains a single backslash).
+
+---
+
+## Current Test Status
+
+Tests have already been written in the existing test files. These tests define the expected behavior and currently **FAIL** because the bug has not been fixed.
+
+Run the tests to see the current failures:
+
+```bash
+python -m pytest tests/core/engine_adapter/test_bigquery.py -v
+python -m pytest tests/core/engine_adapter/test_postgres.py -v
+```
+
+Your fix is successful when **all tests pass**.
+
+---
+
+## Expected Test Behavior
+
+1. **BigQuery SQL**
+
+   When building SQL with a backslash in the description:
+   
+   ```python
+   _build_description_property_exp("\\", ...)
+   ```
+   
+   Generated SQL must contain escaped backslash:
+   
+   ```sql
+   description='\\'
+   ```
+   
+   (Python assertion: `assert r"\\" in sql`)
+
+2. **BigQuery schema/API**
+
+   When writing into:
+   
+   ```python
+   table_def["schema"]["fields"][i]["description"]
+   ```
+   
+   The value must be a single backslash `\` (not double escaped)
+
+3. **Postgres**
+
+   Backslashes should remain as single backslashes (no escaping needed).
+   
+   All Postgres tests currently pass and must continue to pass.
+
+---
+
+## What You Must Provide
+
+1. A unified diff patch file:
+
+```
+solution.diff
+```
+
+containing all source and test changes.
+
+2. A `README.md` explaining, at a high level:
+
+* What was changed
+* Why the change is needed
+* How BigQuery and non-BigQuery behavior are handled differently
+
+3. A Windows one-click test script:
+
+```
+run_tests.bat
+```
+
+that installs dependencies if needed and runs the relevant pytest tests.
+
+4. You must **actually run the tests locally** and ensure they pass before submitting.

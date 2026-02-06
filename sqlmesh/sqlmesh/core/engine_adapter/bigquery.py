@@ -19,6 +19,7 @@ from __future__ import annotations
 import typing as t
 
 from sqlglot import exp
+from sqlmesh.utils import double_escape
 
 if t.TYPE_CHECKING:
     from sqlmesh.core._typing import TableName
@@ -103,7 +104,7 @@ class BigQueryEngineAdapter:
         """
         return exp.Property(
             this=exp.to_identifier("description", quoted=True),
-            value=exp.Literal.string(trunc_method(description)),
+            value=exp.Literal.string(double_escape(trunc_method(description))),
         )
 
     def _build_table_properties_exp(
@@ -200,7 +201,7 @@ class BigQueryEngineAdapter:
         """
         table_sql = table.sql(dialect=self.DIALECT, identify=True)
 
-        return f"ALTER {table_kind} {table_sql} SET OPTIONS(description = '{self._truncate_table_comment(table_comment)}')"
+        return f"ALTER {table_kind} {table_sql} SET OPTIONS(description = '{double_escape(self._truncate_table_comment(table_comment))}')"
 
     def _build_create_comment_column_exp(
         self, table: exp.Table, column_name: str, column_comment: str, table_kind: str = "TABLE"
@@ -216,7 +217,7 @@ class BigQueryEngineAdapter:
         table_sql = table.sql(dialect=self.DIALECT, identify=True)
         column_sql = exp.column(column_name).sql(dialect=self.DIALECT, identify=True)
 
-        return f"ALTER {table_kind} {table_sql} ALTER COLUMN {column_sql} SET OPTIONS(description = '{self._truncate_column_comment(column_comment)}')"
+        return f"ALTER {table_kind} {table_sql} ALTER COLUMN {column_sql} SET OPTIONS(description = '{double_escape(self._truncate_column_comment(column_comment))}')"
 
     # Placeholder methods for class to be complete
     def _get_table(self, table_name: TableName) -> t.Any:
