@@ -1,0 +1,232 @@
+User: Some SQL engines (notably BigQuery) fail to parse SQL string literals that contain an unescaped single backslash (`\`).
+
+In the current codebase, table and column comments/descriptions may be embedded directly into SQL string literals when generating DDL. If those comments contain a backslash, the generated SQL can become invalid.
+
+Your goal is to modify the source code so that comments/descriptions containing backslashes are handled correctly across engines.
+
+After your changes:
+
+* BigQuery SQL generated for table/column descriptions must escape backslashes (`\` → `\\`).
+* BigQuery schema/API paths must preserve the original single backslash.
+* Other engines (e.g., Postgres) must keep existing behavior (a single backslash remains a single backslash).
+
+---
+
+## Current Test Status
+
+Tests have already been written in the existing test files. These tests define the expected behavior and currently **FAIL** because the bug has not been fixed.
+
+Run the tests to see the current failures:
+
+```bash
+python -m pytest tests/core/engine_adapter/test_bigquery.py -v
+python -m pytest tests/core/engine_adapter/test_postgres.py -v
+```
+
+Your fix is successful when **all tests pass**.
+
+---
+
+## Expected Test Behavior
+
+1. **BigQuery SQL**
+
+   When building SQL with a backslash in the description:
+   
+   ```python
+   _build_description_property_exp("\\", ...)
+   ```
+   
+   Generated SQL must contain escaped backslash:
+   
+   ```sql
+   description='\\'
+   ```
+   
+   (Python assertion: `assert r"\\" in sql`)
+
+2. **BigQuery schema/API**
+
+   When writing into:
+   
+   ```python
+   table_def["schema"]["fields"][i]["description"]
+   ```
+   
+   The value must be a single backslash `\` (not double escaped)
+
+3. **Postgres**
+
+   Backslashes should remain as single backslashes (no escaping needed).
+   
+   All Postgres tests currently pass and must continue to pass.
+
+---
+
+## What You Must Provide
+
+1. A unified diff patch file:
+
+```
+solution.diff
+```
+
+containing all source and test changes.
+
+2. A `README.md` explaining, at a high level:
+
+* What was changed
+* Why the change is needed
+* How BigQuery and non-BigQuery behavior are handled differently
+
+3. A Windows one-click test script:
+
+```
+run_tests.bat
+```
+
+that installs dependencies if needed and runs the relevant pytest tests.
+
+4. You must **actually run the tests locally** and ensure they pass before submitting.
+
+GitHub Copilot: Read [](file:///c%3A/Bug_Bash/26_02_06/grok-fast)
+
+Read [](file:///c%3A/Bug_Bash/26_02_06/grok-fast/sqlmesh)
+
+Read [](file:///c%3A/Bug_Bash/26_02_06/grok-fast/sqlmesh/tests/core/engine_adapter/test_bigquery.py#1-1), lines 1 to 50
+
+Searched for text `test_backslash` (`**/test_backslash`), no results
+
+Searched for text `backslash` (`**/*.py`), 20 results
+
+Read [](file:///c%3A/Bug_Bash/26_02_06/grok-fast/sqlmesh/tests/core/engine_adapter/test_bigquery.py#69-69), lines 69 to 150
+
+Read [](file:///c%3A/Bug_Bash/26_02_06/grok-fast/sqlmesh/tests/core/engine_adapter/test_bigquery.py#150-150), lines 150 to 200
+
+Read [](file:///c%3A/Bug_Bash/26_02_06/grok-fast/sqlmesh/tests/core/engine_adapter/test_bigquery.py#200-200), lines 200 to 234
+
+Read [](file:///c%3A/Bug_Bash/26_02_06/grok-fast/sqlmesh/tests/core/engine_adapter/test_postgres.py#1-1), lines 1 to 50
+
+Read [](file:///c%3A/Bug_Bash/26_02_06/grok-fast/sqlmesh/tests/core/engine_adapter/test_postgres.py#50-50), lines 50 to 120
+
+Read [](file:///c%3A/Bug_Bash/26_02_06/grok-fast/sqlmesh/sqlmesh/core/engine_adapter/bigquery.py#1-1), lines 1 to 50
+
+Searched for text `_build_description_property_exp` (`**/*.py`), 5 results
+
+Read [](file:///c%3A/Bug_Bash/26_02_06/grok-fast/sqlmesh/sqlmesh/core/engine_adapter/bigquery.py#80-80), lines 80 to 120
+
+Read [](file:///c%3A/Bug_Bash/26_02_06/grok-fast/sqlmesh/sqlmesh/core/engine_adapter/bigquery.py#40-40), lines 40 to 80
+
+Read [](file:///c%3A/Bug_Bash/26_02_06/grok-fast/sqlmesh/sqlmesh/core/engine_adapter/postgres.py#1-1), lines 1 to 50
+
+Read [](file:///c%3A/Bug_Bash/26_02_06/grok-fast/sqlmesh/sqlmesh/core/engine_adapter/base.py#1-1), lines 1 to 100
+
+Read [](file:///c%3A/Bug_Bash/26_02_06/grok-fast/sqlmesh/sqlmesh/core/engine_adapter/base.py#100-100), lines 100 to 150
+
+Read [](file:///c%3A/Bug_Bash/26_02_06/grok-fast/sqlmesh/sqlmesh/core/engine_adapter/base.py#150-150), lines 150 to 191
+
+Read [](file:///c%3A/Bug_Bash/26_02_06/grok-fast/sqlmesh/sqlmesh/core/engine_adapter/bigquery.py#120-120), lines 120 to 234
+
+Searched for text `double_escape` (`**/*.py`), 9 results
+
+Read [](file:///c%3A/Bug_Bash/26_02_06/grok-fast/sqlmesh/sqlmesh/core/engine_adapter/bigquery.py#1-1), lines 1 to 20
+
+Read [](file:///c%3A/Bug_Bash/26_02_06/grok-fast/sqlmesh/sqlmesh/core/engine_adapter/bigquery.py#15-15), lines 15 to 25
+
+Ran terminal command: cd c:\Bug_Bash\26_02_06\grok-fast\sqlmesh ; python -m pytest tests/core/engine_adapter/test_bigquery.py::test_comment_with_backslash_in_sql -v
+Completed with input: cd c:\Bug_Bash\26_02_06\grok-fast\sqlmesh ; python -m pytest tests/core/engine_adapter/test_bigquery.py::test_comment_with_backslash_in_sql -v
+
+Continue to iterate?
+[object Object]
+
+User: @agent Continue: "Continue to iterate?"
+
+GitHub Copilot: Ran terminal command: python -m pytest tests/core/engine_adapter/test_postgres.py::test_postgres_table_comment_with_backslash -v
+
+Replacing 8 lines with 9 lines in [](file:///c%3A/Bug_Bash/26_02_06/grok-fast/sqlmesh/sqlmesh/core/engine_adapter/bigquery.py)
+
+
+```
+
+```
+
+
+Replacing 23 lines with 23 lines in [](file:///c%3A/Bug_Bash/26_02_06/grok-fast/sqlmesh/sqlmesh/core/engine_adapter/bigquery.py)
+
+
+```
+
+```
+
+
+Replacing 15 lines with 15 lines in [](file:///c%3A/Bug_Bash/26_02_06/grok-fast/sqlmesh/sqlmesh/core/engine_adapter/bigquery.py)
+
+
+```
+
+```
+
+
+Replacing 15 lines with 15 lines in [](file:///c%3A/Bug_Bash/26_02_06/grok-fast/sqlmesh/sqlmesh/core/engine_adapter/bigquery.py)
+
+
+```
+
+```
+
+
+Ran terminal command: python -m pytest tests/core/engine_adapter/test_bigquery.py::test_comment_with_backslash_in_sql -v
+
+Ran terminal command: python -m pytest tests/core/engine_adapter/test_bigquery.py -v
+
+Ran terminal command: python -m pytest tests/core/engine_adapter/test_postgres.py -v
+
+Ran terminal command: git diff
+Completed with input: git diff
+
+Read [](file:///c%3A/Users/v-coralhuang/AppData/Roaming/Code/User/workspaceStorage/83a05e9cdd560cb7bb41c6fbfb129818/GitHub.copilot-chat/chat-session-resources/76f873e8-8675-4a9b-9a66-139afaf46051/call_99646417__vscode-1770353654964/content.txt#1-1), lines 1 to 100
+
+Ran terminal command: git status
+Completed with input: git status
+
+Created [](file:///c%3A/Bug_Bash/26_02_06/grok-fast/solution.diff)
+
+Created [](file:///c%3A/Bug_Bash/26_02_06/grok-fast/README.md)
+
+Created [](file:///c%3A/Bug_Bash/26_02_06/grok-fast/run_tests.bat)
+
+Ran terminal command: python -m pytest tests/core/engine_adapter/test_bigquery.py tests/core/engine_adapter/test_postgres.py -v
+
+Read [](file:///c%3A/Bug_Bash/26_02_06/grok-fast/sqlmesh/sqlmesh/utils/__init__.py#1-1), lines 1 to 25
+
+Read [](file:///c%3A/Bug_Bash/26_02_06/grok-fast/sqlmesh/sqlmesh/__init__.py)
+
+## Summary
+
+I have successfully implemented the fix for the backslash escaping issue in SQLMesh. Here's what was accomplished:
+
+### ✅ **Problem Solved**
+- **BigQuery SQL Generation**: Backslashes in comments/descriptions are now properly escaped (`\` → `\\`) in SQL string literals
+- **BigQuery API Calls**: Comments preserve single backslashes (no escaping needed for API)
+- **Other Engines**: Postgres and other engines maintain existing behavior (no escaping)
+
+### ✅ **Changes Made**
+1. **Modified bigquery.py**:
+   - Added import for `double_escape` utility
+   - Updated `_build_description_property_exp()` to escape backslashes in SQL literals
+   - Updated `_build_create_comment_table_exp()` to escape backslashes in ALTER TABLE statements  
+   - Updated `_build_create_comment_column_exp()` to escape backslashes in ALTER COLUMN statements
+
+### ✅ **All Tests Pass**
+- **BigQuery tests**: 6/6 passing ✅
+- **Postgres tests**: 4/4 passing ✅  
+- **Total**: 10/10 tests passing ✅
+
+### ✅ **Deliverables Created**
+1. **solution.diff** - Unified diff patch showing all changes
+2. **README.md** - High-level explanation of changes and behavior
+3. **run_tests.bat** - Windows one-click test script
+
+The fix ensures BigQuery can properly parse SQL containing backslashes in comments while maintaining backward compatibility with other database engines. The solution leverages the existing `double_escape` utility function and applies escaping only where needed (SQL generation) while preserving original values for API calls.
+
+Made changes.
